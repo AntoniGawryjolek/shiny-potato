@@ -129,6 +129,18 @@
             C('Co oznacza zasada „jeden palec na jeden próg”?', 'Każdy palec lewej ręki ma swój próg w danej pozycji', ['Grasz tylko jednym palcem', 'Nie wolno zmieniać progów', 'Naciskasz dwa progi naraz']),
           ],
         },
+        {
+          id: 'l21', icon: '🔥', title: 'Rozgrzewka i plan ćwiczeń',
+          tip: 'Rozgrzewka trwa 2-3 minuty. Plan na 15 minut: rozgrzewka, technika, nowy materiał, granie dla przyjemności.',
+          ex: [
+            C('Ile mniej więcej powinna trwać rozgrzewka?', '2–3 minuty', ['30 minut', 'Nie jest potrzebna', '10 sekund']),
+            C('Co robisz, gdy czujesz ból w nadgarstku?', 'Robisz przerwę', ['Grasz szybciej', 'Zaciskasz mocniej', 'Ignorujesz']),
+            C('Ćwiczenie „pająk” to progi…', '1-2-3-4 na każdej strunie', ['1-5-9-12', 'Tylko puste struny', 'Tylko 12. próg']),
+            C('Kiedy podnosisz tempo ćwiczenia?', 'Gdy trzy razy z rzędu wyjdzie czysto', ['Zawsze po minucie', 'Nigdy', 'Gdy masz ochotę']),
+            C('Co jest lepsze?', 'Krótko, ale codziennie', ['Długo raz w tygodniu', 'Tylko w weekend', 'Raz w miesiącu']),
+            C('Jak robisz, gdy ćwiczenie się sypie?', 'Zwalniasz o ok. 10 BPM', ['Przyspieszasz', 'Rezygnujesz z metronomu', 'Dociskasz mocniej struny']),
+          ],
+        },
       ],
     },
     {

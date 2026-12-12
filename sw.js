@@ -1,6 +1,6 @@
 /* Basik – service worker: działa offline, a przy sieci zawsze bierze świeżą wersję */
-const V = 'basik-v1';
-const ASSETS = ['./', './index.html', './style.css', './pitch.js', './data.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const V = 'basik-v3';
+const ASSETS = ['./', './index.html', './style.css', './pitch.js', './data.js', './lectures.js', './practice.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

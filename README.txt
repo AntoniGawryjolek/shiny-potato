@@ -10,4 +10,4 @@ IPHONE (potrzebny https, darmowo):
   Opcja B - GitHub Pages: nowe repo, wrzuc pliki, Settings > Pages > branch main.
   Na iPhonie: otworz link w Safari > Udostepnij > Dodaj do ekranu poczatkowego.
 
-AKTUALIZACJA: wrzuc nowe pliki w to samo miejsce. Apka pobierze swieza wersje przy nastepnym otwarciu z siecia.
+AKTUALIZACJA: wrzuc nowe pliki w to samo miejsce (zastap stare). Apka pobierze swieza wersje przy nastepnym otwarciu z siecia. Postep zostaje w telefonie.

@@ -14,7 +14,7 @@
   /* ================= STAN ================= */
   const KEY = 'basik.v1';
   const DEF = {
-    xp: 0, streak: 0, lastDay: null, done: {}, custom: [], a4: 440, sfx: true, unlockAll: false, hideInstall: false,
+    xp: 0, streak: 0, lastDay: null, done: {}, custom: [], fav: [], recent: [], log: {}, goal: 10, goalDay: null, jam: { style: 'rock', key: 9, bpm: 110, bass: false }, ntLevel: 'open', ftMax: 12, ftBest: 0, a4: 440, sfx: true, unlockAll: false, hideInstall: false,
     tuner: { id: 'std', count: 4, midis: null, flats: false, name: 'Standard (E A D G)' },
     metro: { bpm: 100, beats: 4, sub: 1, sound: 'click' },
   };
@@ -33,6 +33,17 @@
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const today = () => ymd(new Date());
   const yday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); };
+  function markDay() {
+    const td = today();
+    if (S.lastDay !== td) { S.streak = S.lastDay === yday() ? S.streak + 1 : 1; S.lastDay = td; }
+    save(); renderHeader();
+  }
+  function toast(msg) {
+    const d = document.createElement('div');
+    d.className = 'toast'; d.textContent = msg;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 3300);
+  }
   const curStreak = () => (S.lastDay === today() || S.lastDay === yday() ? S.streak : 0);
 
   /* ================= AUDIO ================= */
@@ -76,7 +87,7 @@
 
   /* ================= WIDOKI / SHEET ================= */
   let view = 'learn';
-  const TITLES = { learn: 'Lekcje', tuner: 'Stroik', metro: 'Metronom' };
+  const TITLES = { learn: 'Lekcje', practice: 'Ćwicz', tuner: 'Stroik', metro: 'Metronom' };
   function renderHeader() {
     $('#title').textContent = TITLES[view];
     $('#stats').innerHTML = '<span class="chip">🔥 ' + curStreak() + '</span><span class="chip">⚡ ' + S.xp + '</span>';
@@ -87,6 +98,8 @@
     $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
     if (v !== 'tuner') stopMic();
     if (v !== 'metro') mStop();
+    if (v !== 'practice' && window.Practice) window.Practice.stop();
+    if (v === 'practice' && window.Practice) window.Practice.show();
     $('#main').scrollTop = 0;
     renderHeader();
   }
@@ -170,12 +183,24 @@
       return;
     }
     const done = S.done[id];
+    const pages = (window.Lectures || {})[id];
+    const info = (pages ? pages.length + ' stron wykładu · ' : '') + x.l.ex.length + ' ćwiczeń quizu · 3 serca' + (done ? ' · najlepszy wynik: ' + '★'.repeat(done.stars) : '');
+    const btns = pages && done
+      ? '<div class="row"><button class="btn ghost" id="llec">📖 Wykład</button><button class="btn" id="lgo">Quiz</button></div>'
+      : '<div class="row"><button class="btn" id="lgo">' + (done ? 'Powtórz' : 'Zaczynamy') + '</button></div>';
     openSheet(
       '<div class="sh-ic">' + x.l.icon + '</div><h3>' + x.l.title + '</h3>' +
-      '<div class="tip"><b>Zapamiętaj</b>' + x.l.tip + '</div>' +
-      '<p>' + x.l.ex.length + ' ćwiczeń · masz 3 serca' + (done ? ' · najlepszy wynik: ' + '★'.repeat(done.stars) : '') + '</p>' +
-      '<div class="row"><button class="btn" id="lgo">' + (done ? 'Powtórz' : 'Zaczynamy') + '</button></div>',
-      (b) => { $('#lgo', b).onclick = () => { closeSheet(); runLesson(x.l); }; }
+      (pages ? '' : '<div class="tip"><b>Zapamiętaj</b>' + x.l.tip + '</div>') +
+      '<p>' + info + '</p>' + btns,
+      (b) => {
+        $('#lgo', b).onclick = () => {
+          closeSheet();
+          if (pages && !done) runLecture(x.l, pages, () => runLesson(x.l), false);
+          else runLesson(x.l);
+        };
+        const lec = $('#llec', b);
+        if (lec) lec.onclick = () => { closeSheet(); runLecture(x.l, pages, null, true); };
+      }
     );
   }
 
@@ -372,6 +397,83 @@
     }
   }
 
+  /* ================= WYKŁADY ================= */
+  const SUBN = { 1: 'ćwierćnuty', 2: 'ósemki', 3: 'triole', 4: 'szesnastki' };
+  function fbShowHTML(max, pts, tun) {
+    let h = '<div class="fb ro' + (max > 8 ? ' sm' : '') + '"><div></div>' + tunNames(tun).map((n) => '<div class="hd">' + n + '</div>').join('');
+    for (let f = 0; f <= max; f++) {
+      h += '<div class="fr' + ([3, 5, 7, 9, 12].indexOf(f) >= 0 ? ' mk' : '') + '">' + (f === 0 ? 'pusta' : f) + '</div>';
+      for (let st = 0; st < 4; st++) {
+        const q = pts.find((x) => x.s === st && x.f === f);
+        h += '<div class="cell' + (f === 0 ? ' nut' : '') + (q ? ' dot ' + (q.c || '') : '') + '"' + (q ? ' data-t="' + esc(q.t) + '"' : '') + ' data-s="' + st + '"></div>';
+      }
+    }
+    return h + '</div>';
+  }
+
+  function runLecture(L, pages, onDone, review) {
+    const ov = $('#lesson');
+    ov.hidden = false;
+    let i = 0;
+    const close = () => { mStop(); ov.hidden = true; ov.innerHTML = ''; renderLearn(); renderHeader(); };
+    const finish = () => { mStop(); if (onDone) onDone(); else close(); };
+
+    function draw() {
+      mStop();
+      const pg = pages[i], last = i === pages.length - 1;
+      let b = '<h2 class="lh">' + pg.h + '</h2><div class="lec">' + pg.p + '</div>';
+      if (pg.fb) b += fbShowHTML(pg.fb.max, pg.fb.pts, pg.fb.tun);
+      if (pg.tab) b += '<pre class="tab">' + esc(pg.tab) + '</pre>';
+      if (pg.snd) {
+        b += '<div class="snd">' + pg.snd.map((n) => {
+          const m = P.parseNote(n);
+          return '<button class="pill" data-n="' + n + '">▶ ' + P.noteName(m, false) + P.noteOct(m) + '</button>';
+        }).join('') + '</div>';
+      }
+      let pbpm = 0;
+      if (pg.pr) {
+        pbpm = pg.pr.bpm;
+        b += '<div class="prac"><div class="pt">🎯 Ćwiczenie z metronomem</div><p>' + pg.pr.txt + '</p>' +
+          '<div class="pbar"><button class="rbtn" data-d="-5">−5</button><div class="pbpm"><b id="pbpm">' + pbpm + '</b>BPM · ' + pg.pr.beats + ' w takcie · ' + SUBN[pg.pr.sub] + '</div><button class="rbtn" data-d="5">+5</button></div>' +
+          '<button class="btn blue full" id="pgo">▶ Start metronomu</button></div>';
+      }
+      if (pg.act) b += '<div class="row"><button class="btn blue full" id="lact">' + pg.act.t + '</button></div>';
+      ov.innerHTML = '<div class="wrap"><div class="l-top"><button class="l-x" id="lx" aria-label="Zamknij">✕</button>' +
+        '<div class="bar lec"><i style="width:' + Math.round(((i + 1) / pages.length) * 100) + '%"></i></div>' +
+        '<div class="cnt">' + (i + 1) + '/' + pages.length + '</div>' +
+        (onDone && !review ? '<button class="skip" id="lskip">Pomiń</button>' : '') + '</div>' +
+        '<div class="l-body" id="lbody">' + b + '</div>' +
+        '<div class="l-foot"><div class="row" style="margin-top:0">' + (i > 0 ? '<button class="btn ghost" id="lprev">Wstecz</button>' : '') +
+        '<button class="btn" id="lnext">' + (last ? (onDone ? 'Do ćwiczeń' : 'Zamknij') : 'Dalej') + '</button></div></div></div>';
+
+      $('#lx').onclick = close;
+      const sk = $('#lskip'); if (sk) sk.onclick = finish;
+      const pv = $('#lprev'); if (pv) pv.onclick = () => { i--; draw(); };
+      $('#lnext').onclick = () => { if (last) finish(); else { i++; draw(); } };
+      $$('[data-n]', ov).forEach((x) => (x.onclick = () => {
+        try { tone(P.midiToFreq(P.parseNote(x.dataset.n), S.a4), { dur: 1.5, gain: 0.3, cut: 1100 }); } catch (e) { /* audio */ }
+      }));
+      if (pg.pr) {
+        const go = $('#pgo');
+        const lab = () => { go.textContent = M.on ? '■ Stop metronomu' : '▶ Start metronomu'; };
+        $$('[data-d]', ov).forEach((x) => (x.onclick = () => {
+          pbpm = clamp(pbpm + +x.dataset.d, 30, 300);
+          $('#pbpm').textContent = pbpm;
+          if (M.on) setBpm(pbpm);
+        }));
+        go.onclick = () => {
+          if (M.on) { mStop(); lab(); return; }
+          S.metro.bpm = pbpm; S.metro.beats = pg.pr.beats; S.metro.sub = pg.pr.sub;
+          save(); metroUI(); mStart(); lab();
+        };
+      }
+      const ac2 = $('#lact');
+      if (ac2) ac2.onclick = () => { close(); showView(pg.act.v); };
+      $('#lbody').scrollTop = 0;
+    }
+    draw();
+  }
+
   /* ================= STROIK ================= */
   const T = { on: false, stream: null, an: null, src: null, buf: null, raf: 0, last: 0, hist: [], seen: 0, mute: 0, lock: null, tuned: [], okFrames: 0, needle: 0, target: 0 };
 
@@ -415,6 +517,7 @@
     $('#view-tuner').innerHTML =
       '<div class="t-top"><button class="pill" id="tbtn"><span id="tname"></span><span>▾</span></button>' +
       '<div class="seg" id="tcount"><button data-c="4">4</button><button data-c="5">5</button><button data-c="6">6</button></div></div>' +
+      '<div class="quick" id="quick"></div>' +
       '<div class="gauge" id="gauge">' + gaugeSVG() +
       '<div class="g-note" id="gnote"><b id="gn">–</b><sub id="go"></sub></div>' +
       '<div class="g-info"><span id="gc">&nbsp;</span><span id="gh">&nbsp;</span></div></div>' +
@@ -424,7 +527,8 @@
       '<div class="row"><button class="btn" id="mic">Włącz mikrofon</button><button class="btn ghost" id="tedit">Dostosuj strój</button></div>' +
       '<p style="color:var(--muted);font-size:13px;line-height:1.5;margin-top:18px;text-align:center">Graj pojedyncze struny, najlepiej blisko przetwornika. Przy najniższych dźwiękach (B, A, C) daj stroikowi chwilę na złapanie tonu.</p>';
 
-    $('#tbtn').onclick = openTunings;
+    $('#tbtn').onclick = () => openTunings();
+    $('#quick').onclick = (e) => { const c = e.target.closest('.qchip'); if (c) chooseTuning(c.dataset.id); };
     $('#tedit').onclick = () => openEditor();
     $('#mic').onclick = () => (T.on ? stopMic() : startMic());
     $('#tauto').onclick = () => { T.lock = null; updateTunerUI(); };
@@ -443,6 +547,7 @@
   function updateTunerUI() {
     const { m, fl } = strs();
     $('#tname').textContent = S.tuner.name || 'Strój';
+    renderQuick();
     $$('#tcount button').forEach((b) => b.classList.toggle('on', +b.dataset.c === m.length));
     $('#strings').innerHTML = m.map((x, i) =>
       '<button class="schip' + (T.lock === i ? ' lock' : '') + (T.tuned[i] ? ' ok' : '') + '" data-i="' + i + '"><b>' + P.noteName(x, fl) + '</b><small>' + P.noteOct(x) + '</small>' + (T.tuned[i] ? '<i>✓</i>' : '') + '</button>').join('');
@@ -596,6 +701,7 @@
 
   /* --- wybór stroju --- */
   function chooseTuning(id) {
+    S.recent = [id].concat(S.recent.filter((x) => x !== id)).slice(0, 8);
     const custom = S.custom.find((c) => c.id === id);
     if (custom) S.tuner = { id: custom.id, count: custom.midis.length, midis: custom.midis.slice(), flats: !!custom.flats, name: custom.name };
     else {
@@ -605,36 +711,101 @@
     resetTuned(); save(); updateTunerUI(); showIdle();
   }
 
-  function openTunings() {
-    const cnt = S.tuner.count;
-    const item = (id, name, notes, info, del) =>
-      '<div class="titem' + (S.tuner.id === id ? ' sel' : '') + '" data-id="' + id + '" data-q="' + esc((name + ' ' + (info || '')).toLowerCase()) + '">' +
-      '<div class="ti-main"><div class="ti-n">' + esc(name) + '</div><div class="ti-s">' + notes + '</div>' + (info ? '<div class="ti-i">' + esc(info) + '</div>' : '') + '</div>' +
-      (del ? '<button class="del" data-del="' + id + '" aria-label="Usuń">🗑</button>' : '') + '</div>';
-    let html = '<h3>Wybierz strój</h3><input type="search" id="tq" placeholder="Szukaj (np. drop, Nirvana, open)…">' +
-      '<div class="row" style="margin-top:12px"><button class="btn blue full" id="newt">＋ Własny strój</button></div><div id="tl">';
-    if (S.custom.length) {
-      html += '<div class="sec">Moje stroje</div>' + S.custom.map((c) => item(c.id, c.name, c.midis.map((m) => P.noteName(m, c.flats)).join(' '), '', true)).join('');
+  /* --- szybki wybór i lista strojów --- */
+  const shortName = (n) => n.replace(/\s*[\(–].*$/, '').trim() || n;
+  function tinfo(id) {
+    const c = S.custom.find((x) => x.id === id);
+    if (c) return { id, name: c.name, notes: c.midis.map((m) => P.noteName(m, c.flats)).join(' '), info: '', custom: true, cat: 'custom' };
+    const t = D.tunings.find((x) => x.id === id);
+    if (!t) return null;
+    return { id, name: t.name, notes: presetMidis(t, S.tuner.count).map((m) => P.noteName(m, hasFlat(t))).join(' '), info: t.info, custom: false, cat: t.cat };
+  }
+  function quickIds() {
+    const out = [];
+    S.fav.concat(S.recent, ['std', 'dropd', 'eb', 'd', 'cs', 'dropc', 'b', 'og']).forEach((id) => { if (out.indexOf(id) < 0 && tinfo(id)) out.push(id); });
+    return out.slice(0, 10);
+  }
+  function renderQuick() {
+    const el = $('#quick');
+    if (!el) return;
+    const sl = el.scrollLeft;
+    el.innerHTML = quickIds().map((id) => {
+      const t = tinfo(id);
+      return '<button class="qchip' + (S.tuner.id === id ? ' sel' : '') + '" data-id="' + id + '"><b>' + (S.fav.indexOf(id) >= 0 ? '★ ' : '') + esc(shortName(t.name)) + '</b><small>' + t.notes + '</small></button>';
+    }).join('');
+    el.scrollLeft = sl;
+    const sel = $('.qchip.sel', el);
+    if (sel) {
+      const l = sel.offsetLeft - el.offsetLeft, r = l + sel.offsetWidth;
+      if (l < el.scrollLeft + 16) el.scrollLeft = Math.max(0, l - 16);
+      else if (r > el.scrollLeft + el.clientWidth - 16) el.scrollLeft = r - el.clientWidth + 16;
     }
-    D.cats.forEach((cat) => {
-      const list = D.tunings.filter((t) => t.cat === cat.id);
-      html += '<div class="sec" data-sec>' + cat.name + '</div>' +
-        list.map((t) => item(t.id, t.name, presetMidis(t, cnt).map((m) => P.noteName(m, hasFlat(t))).join(' '), t.info, false)).join('');
-    });
-    html += '</div>';
-    openSheet(html, (box) => {
+  }
+
+  function openTunings() {
+    const cur = tinfo(S.tuner.id);
+    let cat = cur ? cur.cat : 'standard';
+    let q = '';
+    const tabs = () => [{ id: 'fav', n: '★ Ulubione' }]
+      .concat(S.custom.length ? [{ id: 'custom', n: 'Moje' }] : [])
+      .concat(D.cats.map((c) => ({ id: c.id, n: c.name.replace(/\s*\(.*\)/, '') })));
+    const itemHTML = (t) => {
+      const fav = S.fav.indexOf(t.id) >= 0;
+      return '<div class="titem' + (S.tuner.id === t.id ? ' sel' : '') + '" data-id="' + t.id + '"><div class="ti-main"><div class="ti-n">' + esc(t.name) + '</div><div class="ti-s">' + t.notes + '</div>' +
+        (t.info ? '<div class="ti-i">' + esc(t.info) + '</div>' : '') + '</div>' +
+        '<button class="star' + (fav ? ' on' : '') + '" data-fav="' + t.id + '" aria-label="Ulubione">' + (fav ? '★' : '☆') + '</button>' +
+        (t.custom ? '<button class="del" data-del="' + t.id + '" aria-label="Usuń">🗑</button>' : '') + '</div>';
+    };
+    const listIds = () => {
+      if (q) {
+        return S.custom.map((c) => c.id).concat(D.tunings.map((t) => t.id)).filter((id) => {
+          const t = tinfo(id);
+          return (t.name + ' ' + t.info + ' ' + t.notes).toLowerCase().indexOf(q) >= 0;
+        });
+      }
+      if (cat === 'fav') return S.fav.filter((id) => tinfo(id));
+      if (cat === 'custom') return S.custom.map((c) => c.id);
+      return D.tunings.filter((t) => t.cat === cat).map((t) => t.id);
+    };
+    openSheet('<div class="sticky"><h3>Wybierz strój</h3><input type="search" id="tq" placeholder="Szukaj: drop, Nirvana, open, C#…"><div class="cats" id="tc"></div></div>' +
+      '<div id="tl"></div><div class="row"><button class="btn blue full" id="newt">＋ Własny strój</button></div>', (box) => {
+      const paintTabs = () => {
+        $('#tc', box).innerHTML = tabs().map((t) => '<button class="cchip' + (!q && cat === t.id ? ' on' : '') + '" data-c="' + t.id + '">' + t.n + '</button>').join('');
+      };
+      const paintList = () => {
+        const ids = listIds();
+        $('#tl', box).innerHTML = ids.length ? ids.map((id) => itemHTML(tinfo(id))).join('')
+          : '<p class="empty">' + (q ? 'Nic nie znaleziono.' : cat === 'fav' ? 'Brak ulubionych. Dotknij ☆ przy stroju, a pojawi się tutaj i na ekranie stroika.' : 'Pusto.') + '</p>';
+      };
+      paintTabs(); paintList();
+      const on = $('.cchip.on', box);
+      if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
       $('#newt', box).onclick = () => { closeSheet(); openEditor(); };
-      $('#tq', box).oninput = (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        $$('.titem', box).forEach((el) => (el.hidden = q && el.dataset.q.indexOf(q) < 0));
+      $('#tq', box).oninput = (e) => { q = e.target.value.trim().toLowerCase(); paintTabs(); paintList(); };
+      $('#tc', box).onclick = (e) => {
+        const c = e.target.closest('.cchip');
+        if (!c) return;
+        cat = c.dataset.c; q = ''; $('#tq', box).value = '';
+        paintTabs(); paintList();
       };
       $('#tl', box).onclick = (e) => {
+        const fav = e.target.closest('[data-fav]');
+        if (fav) {
+          const id = fav.dataset.fav;
+          S.fav = S.fav.indexOf(id) >= 0 ? S.fav.filter((x) => x !== id) : S.fav.concat(id);
+          save(); paintList(); renderQuick();
+          return;
+        }
         const del = e.target.closest('[data-del]');
         if (del) {
           if (confirm('Usunąć ten strój?')) {
-            S.custom = S.custom.filter((c) => c.id !== del.dataset.del);
-            if (S.tuner.id === del.dataset.del) chooseTuning('std');
-            save(); openTunings();
+            const id = del.dataset.del;
+            S.custom = S.custom.filter((c) => c.id !== id);
+            S.fav = S.fav.filter((x) => x !== id);
+            S.recent = S.recent.filter((x) => x !== id);
+            if (S.tuner.id === id) chooseTuning('std');
+            if (cat === 'custom' && !S.custom.length) cat = 'standard';
+            save(); paintTabs(); paintList(); renderQuick();
           }
           return;
         }
@@ -820,10 +991,25 @@
       if (e.target.closest('#hide-inst')) { S.hideInstall = true; save(); renderLearn(); }
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) { stopMic(); mStop(); } });
+    let tk = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      if (!(M.on || !$('#lesson').hidden || window.Basik.activeFns.some((f) => f()))) return;
+      const td = today();
+      S.log[td] = (S.log[td] || 0) + 1;
+      if (S.log[td] === 60) markDay();
+      if (S.goal && S.log[td] === S.goal * 60 && S.goalDay !== td) { S.goalDay = td; toast('🎉 Cel dzienny zaliczony!'); confetti(); }
+      if (++tk % 5 === 0) save();
+    }, 1000);
     showView('learn');
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
       navigator.serviceWorker.register('sw.js').catch(() => { /* offline-first opcjonalnie */ });
     }
   }
+  window.Basik = {
+    S, save, $, $$, esc, clamp, rnd, pick, shuffle, ac, tone, sfx, audioMode, wake, confetti, toast, renderHeader, showView,
+    fbHTML, fbShowHTML, openLesson, activeFns: [],
+    nextLesson: () => { const x = allLessons().find((y) => !S.done[y.l.id]); return x ? { id: x.l.id, title: x.l.title } : null; },
+  };
   init();
 })();

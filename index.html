@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Basik</title>
+<meta name="theme-color" content="#0e1320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Basik">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <h1 id="title">Lekcje</h1>
+    <div id="stats"></div>
+    <button id="gear" aria-label="Ustawienia">⚙︎</button>
+  </header>
+  <main id="main">
+    <section class="view" id="view-learn"></section>
+    <section class="view" id="view-tuner"></section>
+    <section class="view" id="view-metro"></section>
+  </main>
+  <nav id="tabs">
+    <button data-v="learn"><span>🎓</span>Lekcje</button>
+    <button data-v="tuner"><span>🎯</span>Stroik</button>
+    <button data-v="metro"><span>⏱️</span>Metronom</button>
+  </nav>
+</div>
+<div id="lesson" hidden></div>
+<div id="sheet" hidden></div>
+<script src="pitch.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

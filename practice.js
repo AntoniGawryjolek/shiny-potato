@@ -30,16 +30,29 @@
       '<div class="gbar"><i style="width:' + pct + '%"></i></div><div class="wk">' + bars + '</div>' +
       '<div class="g-sub">Ten tydzień: ' + Math.round(week / 60) + ' min · Razem: ' + Math.round(total / 60) + ' min</div></div>' +
       (nl ? '<button class="pc" data-go="lesson"><span class="pi">🎓</span><div><b>Kontynuuj lekcję</b><small>' + esc(nl.title) + '</small></div></button>' : '') +
+      '<button class="pc" data-m="warm"><span class="pi">🔥</span><div><b>Rozgrzewka</b><small>5 minut prowadzonych ćwiczeń na ręce, z metronomem. Zmieniają się same.</small></div></button>' +
       '<button class="pc" data-m="jam"><span class="pi">🎧</span><div><b>Podkłady</b><small>Graj do perkusji i akordów: rock, blues, metal, funk. Wybierasz tonację i tempo.</small></div></button>' +
       '<button class="pc" data-m="note"><span class="pi">🎤</span><div><b>Zagraj nutę</b><small>Apka słucha Twojego basu przez mikrofon i sprawdza, czy zagrałeś właściwą nutę.</small></div></button>' +
       '<button class="pc" data-m="fret"><span class="pi">⚡</span><div><b>Gryf na czas</b><small>60 sekund: znajdź jak najwięcej nut na gryfie.</small></div></button>' +
+      '<button class="pc" data-m="rhythm"><span class="pi">🥁</span><div><b>Trener rytmu</b><small>Stukaj w pad równo z metronomem. Apka pokaże, czy się spieszysz, czy ciągniesz.</small></div></button>' +
+      '<button class="pc" data-m="scales"><span class="pi">🗺️</span><div><b>Skale na gryfie</b><small>Pentatoniki, blues, dur, moll i tryby w każdej tonacji. Z odsłuchem.</small></div></button>' +
+      '<button class="pc" data-m="riff"><span class="pi">🎲</span><div><b>Riff dnia</b><small>Nowy prosty riff z tabulaturą co dzień. ' + (S.riffDay === dayKey(0) ? 'Dziś zagrany ✓' : 'Zagraj i weź 10 XP.') + '</small></div></button>' +
+      '<button class="pc" data-m="chords"><span class="pi">🎹</span><div><b>Akordy na gryfie</b><small>Gdzie leżą prym, tercja, kwinta i septyma. Z odsłuchem arpeggia.</small></div></button>' +
+      '<button class="pc" data-m="ear"><span class="pi">👂</span><div><b>Ucho: interwały</b><small>Posłuchaj dwóch nut i rozpoznaj odstęp. Trening słuchu basisty.</small></div></button>' +
+      '<button class="pc" data-m="songs"><span class="pi">🎼</span><div><b>Repertuar</b><small>Twoja lista piosenek do nauczenia, ze statusami.</small></div></button>' +
+      '<button class="pc" data-m="gloss"><span class="pi">📚</span><div><b>Słownik basisty</b><small>Palm mute, groove, ghost note i inne pojęcia po ludzku.</small></div></button>' +
+      '<button class="pc" data-m="badges"><span class="pi">🏆</span><div><b>Odznaki</b><small>Zdobyte: ' + (window.Extras ? window.Extras.summary() : '0') + '. Nagrody za serie, lekcje i ćwiczenia.</small></div></button>' +
       '<p class="g-note2">Czas liczy się, gdy grasz z metronomem, robisz lekcje albo ćwiczysz tutaj. Minuta dziennie podtrzymuje serię 🔥.</p>';
     V().onclick = (e) => {
       const g = e.target.closest('[data-g]');
       if (g) { S.goal = clamp((S.goal || 10) + +g.dataset.g, 5, 120); B.save(); menu(); return; }
       if (e.target.closest('[data-go]')) { B.showView('learn'); B.openLesson(nl.id); return; }
       const m = e.target.closest('[data-m]');
-      if (m) { ({ jam: jamScreen, note: ntSetup, fret: ftSetup })[m.dataset.m](); }
+      if (m) {
+        const k = m.dataset.m, X = window.Extras;
+        if (k === 'rhythm' || k === 'scales' || k === 'badges' || k === 'riff' || k === 'warm' || k === 'chords' || k === 'ear' || k === 'songs' || k === 'gloss') { mode = k; X[k](); }
+        else ({ jam: jamScreen, note: ntSetup, fret: ftSetup })[k]();
+      }
     };
   }
 
@@ -443,7 +456,7 @@
   }
 
   /* ================= API ================= */
-  function stop() { jamStop(); ntStop(); ftStop(); mode = 'menu'; }
+  function stop() { jamStop(); ntStop(); ftStop(); if (window.Extras) window.Extras.stop(); mode = 'menu'; }
   B.activeFns.push(() => J.on || NT.on || FT.on);
   window.Practice = {
     show: menu, stop,

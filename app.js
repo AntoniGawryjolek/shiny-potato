@@ -16,7 +16,7 @@
   const DEF = {
     xp: 0, streak: 0, lastDay: null, done: {}, custom: [], fav: [], recent: [], log: {}, goal: 10, goalDay: null, jam: { style: 'rock', key: 9, bpm: 110, bass: false }, ntLevel: 'open', ftMax: 12, ftBest: 0, a4: 440, sfx: true, unlockAll: false, hideInstall: false,
     tuner: { id: 'std', count: 4, midis: null, flats: false, name: 'Standard (E A D G)' },
-    metro: { bpm: 100, beats: 4, sub: 1, sound: 'click' },
+    metro: { bpm: 100, beats: 4, sub: 1, sound: 'click', ramp: { on: false, bars: 4, step: 5, target: 140 }, gap: { on: false, play: 3, mute: 1 } },
   };
   let S = load();
   function load() {
@@ -120,14 +120,16 @@
           <div class="stepper"><button data-a="a-">−</button><span>${S.a4} Hz</span><button data-a="a+">+</button></div></div>
         <div class="set-row"><div>Dźwięki w lekcjach<small>Krótkie sygnały za dobrą i złą odpowiedź.</small></div><button class="sw ${S.sfx ? 'on' : ''}" data-a="sfx"></button></div>
         <div class="set-row"><div>Odblokuj wszystkie lekcje<small>Jeśli coś już umiesz i chcesz przeskoczyć dalej.</small></div><button class="sw ${S.unlockAll ? 'on' : ''}" data-a="unlock"></button></div>
+        <div class="set-row"><div>Kopia zapasowa<small>Zapisz postęp jako tekst, żeby nie stracić go po usunięciu ikony.</small></div><button class="pill" data-a="backup">Otwórz</button></div>
         <div class="row"><button class="btn red" data-a="reset">Resetuj postęp</button></div>
-        <p style="margin-top:16px;font-size:13px;color:var(--muted);text-align:center">Basik · wszystko działa offline, dane zostają w Twoim telefonie.</p>`;
+        <p style="margin-top:16px;font-size:13px;color:var(--muted);text-align:center">Basik v3.4 · wszystko działa offline, dane zostają w Twoim telefonie.</p>`;
       $$('[data-a]', box).forEach((b) => (b.onclick = () => {
         const a = b.dataset.a;
         if (a === 'a-') S.a4 = clamp(S.a4 - 1, 415, 466);
         else if (a === 'a+') S.a4 = clamp(S.a4 + 1, 415, 466);
         else if (a === 'sfx') S.sfx = !S.sfx;
         else if (a === 'unlock') { S.unlockAll = !S.unlockAll; renderLearn(); }
+        else if (a === 'backup') { openBackup(); return; }
         else if (a === 'reset') {
           if (confirm('Na pewno wyzerować XP, serię i ukończone lekcje? Własne stroje zostaną.')) {
             S.xp = 0; S.streak = 0; S.lastDay = null; S.done = {};
@@ -138,6 +140,25 @@
       }));
     };
     openSheet('', paint);
+  }
+
+  function openBackup() {
+    openSheet('<h3>Kopia zapasowa</h3><p style="color:var(--muted);font-size:14px;line-height:1.45;margin:0 0 10px">Skopiuj ten tekst i wyślij sobie (notatki, mail, komunikator). Aby przywrócić postęp, wklej tekst w to pole i kliknij „Wczytaj”.</p>' +
+      '<textarea id="bkt" class="bkt" spellcheck="false"></textarea><div class="row"><button class="btn ghost" id="bkc">Kopiuj</button><button class="btn" id="bkl">Wczytaj</button></div><div class="fmsg" id="bkm" style="margin-top:8px"></div>', (box) => {
+      const t = $('#bkt', box), m = $('#bkm', box);
+      t.value = JSON.stringify(S);
+      $('#bkc', box).onclick = async () => {
+        t.value = JSON.stringify(S); t.select();
+        try { await navigator.clipboard.writeText(t.value); m.textContent = 'Skopiowane ✓'; } catch (e) { document.execCommand && document.execCommand('copy'); m.textContent = 'Zaznaczone: skopiuj ręcznie.'; }
+      };
+      $('#bkl', box).onclick = () => {
+        let o; try { o = JSON.parse(t.value); } catch (e) { o = null; }
+        if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.xp !== 'number' || typeof o.done !== 'object') { m.textContent = 'To nie wygląda na kopię Basika.'; return; }
+        if (!confirm('Zastąpić obecny postęp wczytaną kopią?')) return;
+        try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { m.textContent = 'Nie udało się zapisać.'; return; }
+        location.reload();
+      };
+    });
   }
 
   /* ================= LEKCJE: ŚCIEŻKA ================= */
@@ -855,7 +876,7 @@
   }
 
   /* ================= METRONOM ================= */
-  const M = { on: false, next: 0, step: 0, timer: 0, q: [], raf: 0 };
+  const M = { on: false, next: 0, step: 0, bar: 0, timer: 0, q: [], raf: 0, reached: false };
   const tempoName = (b) => (b < 60 ? 'Largo' : b < 76 ? 'Adagio' : b < 108 ? 'Andante' : b < 120 ? 'Moderato' : b < 156 ? 'Allegro' : b < 176 ? 'Vivace' : 'Presto');
 
   function buildMetro() {
@@ -866,6 +887,7 @@
       '<div class="lab">Uderzeń w takcie</div><div class="seg wrap" id="bsel"></div>' +
       '<div class="lab">Podział</div><div class="seg" id="ssel"></div>' +
       '<div class="lab">Dźwięk</div><div class="seg" id="zsel"></div>' +
+      '<div class="lab">Trening</div><div id="mtrain" class="train"></div>' +
       '<div class="row" style="margin-top:22px"><button class="btn big" id="mplay">▶ Start</button><button class="btn blue big" id="mtap" style="flex:.55">Tap</button></div>';
     let h = '';
     for (let i = 1; i <= 12; i++) h += '<button data-b="' + i + '">' + i + '</button>';
@@ -888,7 +910,27 @@
       if (taps.length > 6) taps.shift();
       if (taps.length >= 2) setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
     };
+    $('#mtrain').onclick = (e) => {
+      const b = e.target.closest('[data-t]'); if (!b) return;
+      const [grp, key, d] = b.dataset.t.split(':'), m = S.metro, o = m[grp];
+      if (key === 'on') { o.on = !o.on; M.reached = false; }
+      else {
+        const lim = { bars: [1, 16], step: [1, 20], target: [40, 300], play: [1, 8], mute: [1, 4] }[key];
+        o[key] = clamp(o[key] + +d * (key === 'target' ? 5 : 1), lim[0], lim[1]);
+      }
+      save(); trainUI();
+    };
     metroUI();
+  }
+
+  function trainUI() {
+    const m = S.metro, r = m.ramp, g = m.gap;
+    const st = (grp, key, v, unit) => '<div class="stepper"><button data-t="' + grp + ':' + key + ':-1" aria-label="Mniej">−</button><span>' + v + unit + '</span><button data-t="' + grp + ':' + key + ':1" aria-label="Więcej">+</button></div>';
+    $('#mtrain').innerHTML =
+      '<div class="set-row"><div>Przyspieszanie<small>Tempo rośnie samo, aż dojdzie do celu. Tak buduje się szybkość.</small></div><button class="sw ' + (r.on ? 'on' : '') + '" data-t="ramp:on:0" aria-label="Przyspieszanie"></button></div>' +
+      (r.on ? '<div class="tr-opts"><div>Co ile taktów</div>' + st('ramp', 'bars', r.bars, '') + '<div>O ile BPM</div>' + st('ramp', 'step', '+' + r.step, '') + '<div>Cel</div>' + st('ramp', 'target', r.target, ' BPM') + '</div>' : '') +
+      '<div class="set-row"><div>Ciche takty<small>Metronom milknie na kilka taktów. Sprawdzasz, czy sam trzymasz tempo.</small></div><button class="sw ' + (g.on ? 'on' : '') + '" data-t="gap:on:0" aria-label="Ciche takty"></button></div>' +
+      (g.on ? '<div class="tr-opts"><div>Taktów z dźwiękiem</div>' + st('gap', 'play', g.play, '') + '<div>Taktów ciszy</div>' + st('gap', 'mute', g.mute, '') + '</div>' : '');
   }
 
   function hold(btn, fn) {
@@ -913,6 +955,7 @@
     $('#beats').innerHTML = dots;
     $('#mplay').textContent = M.on ? '■ Stop' : '▶ Start';
     $('#mplay').classList.toggle('run', M.on);
+    if (!$('#mtrain').firstChild) trainUI();
   }
 
   function clickAt(t, kind) {
@@ -939,10 +982,18 @@
     const c = ctx, m = S.metro;
     const subs = m.sub, total = m.beats * subs;
     while (M.next < c.currentTime + 0.15) {
-      if (M.step >= total) M.step = 0;
+      if (M.step >= total) {
+        M.step = 0; M.bar++;
+        const r = m.ramp;
+        if (r.on && M.bar % r.bars === 0) {
+          if (m.bpm < r.target) { m.bpm = Math.min(r.target, m.bpm + r.step); save(); M.q.push({ t: M.next, ui: 1 }); }
+          else if (!M.reached) { M.reached = true; M.q.push({ t: M.next, goal: 1 }); }
+        }
+      }
       const beat = Math.floor(M.step / subs), subi = M.step % subs;
-      clickAt(M.next, subi === 0 ? (beat === 0 ? 'accent' : 'beat') : 'sub');
-      M.q.push({ t: M.next, beat, subi });
+      const silent = m.gap.on && (M.bar % (m.gap.play + m.gap.mute)) >= m.gap.play;
+      if (!silent) clickAt(M.next, subi === 0 ? (beat === 0 ? 'accent' : 'beat') : 'sub');
+      M.q.push({ t: M.next, beat, subi, silent });
       M.next += 60 / m.bpm / subs;
       M.step++;
     }
@@ -953,13 +1004,16 @@
     const now = ctx.currentTime;
     while (M.q.length && M.q[0].t <= now) {
       const e = M.q.shift();
+      if (e.ui) { $('#bpm').textContent = S.metro.bpm; $('#tmp').textContent = tempoName(S.metro.bpm); $('#bsl').value = S.metro.bpm; continue; }
+      if (e.goal) { toast('🎯 Tempo docelowe osiągnięte!'); confetti(); continue; }
+      $('#beats').classList.toggle('mute', !!e.silent);
       if (e.subi === 0) $$('#beats .beat').forEach((el, i) => el.classList.toggle('on', i === e.beat));
     }
   }
   function mStart() {
     audioMode('playback');
     const c = ac();
-    M.on = true; M.step = 0; M.q = []; M.next = c.currentTime + 0.08;
+    M.on = true; M.step = 0; M.bar = 0; M.reached = false; M.q = []; M.next = c.currentTime + 0.08;
     M.timer = setInterval(mSched, 25);
     mSched();
     mLoop();
@@ -975,6 +1029,7 @@
     wake(false);
     audioMode('auto');
     $$('#beats .beat').forEach((el) => el.classList.remove('on'));
+    $('#beats') && $('#beats').classList.remove('mute');
     if ($('#mplay')) metroUI();
   }
 
